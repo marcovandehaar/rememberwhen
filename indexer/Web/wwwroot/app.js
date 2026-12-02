@@ -1000,10 +1000,96 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !overlay
 
 async function openSettings() {
   overlay.hidden = false;
+  loadStripImages();
   const settings = await api('GET', '/api/settings');
   renderSettings(settings);
   await loadGazetteer(settings);
 }
+
+/* ------------------------------------------------- strip images (#82) */
+
+// The backfill for Memories published before strip images existed. One run
+// at a time; a reopened sheet (or reloaded page) picks a running one back up.
+let stripRun = null; // { runId, status, log, progressCurrent, progressTotal }
+
+async function loadStripImages() {
+  try {
+    const { missing, runId } = await api('GET', '/api/strip-images');
+    if (runId && stripRun?.status !== 'running') beginStripRun(runId);
+    renderStripImages(missing);
+  } catch (err) {
+    showStripError(err.message);
+  }
+}
+
+function renderStripImages(missing) {
+  const running = stripRun?.status === 'running';
+  const label = document.getElementById('strip-images-missing');
+  if (running) {
+    const { progressCurrent: done, progressTotal: total } = stripRun;
+    label.textContent = total ? `Bezig… ${done ?? 0} van ${total}` : 'Bezig…';
+  } else if (missing !== undefined) {
+    label.textContent = missing === 0 ? 'Alle Media Items hebben een strip-afbeelding.' : `${missing} Media Item(s) zonder strip-afbeelding.`;
+  }
+  document.getElementById('backfill-strip-images-button').hidden = running || missing === 0 || missing === undefined;
+  document.getElementById('cancel-strip-images-button').hidden = !running;
+
+  const progressEl = document.getElementById('strip-images-progress');
+  progressEl.hidden = !running;
+  if (running) setProgress(progressEl, stripRun.progressCurrent, stripRun.progressTotal);
+
+  const logEl = document.getElementById('strip-images-log');
+  logEl.hidden = !stripRun;
+  if (stripRun) syncLogBox(logEl, stripRun.log);
+}
+
+function showStripError(message) {
+  const errorEl = document.getElementById('strip-images-error');
+  errorEl.textContent = message;
+  errorEl.hidden = !message;
+}
+
+function beginStripRun(runId) {
+  stripRun = { runId, status: 'running', log: [], progressCurrent: null, progressTotal: null };
+  renderStripImages();
+  pollStripRun();
+}
+
+async function pollStripRun() {
+  const run = stripRun;
+  if (!run || run.status !== 'running') return;
+  try {
+    const state = await api('GET', `/api/runs/${run.runId}`);
+    if (stripRun !== run) return;
+    Object.assign(run, { log: state.log, progressCurrent: state.progressCurrent, progressTotal: state.progressTotal });
+    if (state.status === 'running') {
+      renderStripImages();
+      setTimeout(pollStripRun, 500);
+      return;
+    }
+    run.status = state.status;
+    if (state.status === 'failed') showStripError(state.error);
+    loadStripImages();
+    loadMemories(); // the new files are pending, so Publiceren lights up
+  } catch {
+    setTimeout(pollStripRun, 2000);
+  }
+}
+
+document.getElementById('backfill-strip-images-button').addEventListener('click', async () => {
+  showStripError('');
+  try {
+    const { runId } = await api('POST', '/api/strip-images/backfill');
+    beginStripRun(runId);
+  } catch (err) {
+    showStripError(err.message);
+  }
+});
+
+// Stopping keeps what was made; the next run carries on with the rest.
+document.getElementById('cancel-strip-images-button').addEventListener('click', async () => {
+  if (stripRun?.status === 'running') await api('POST', `/api/runs/${stripRun.runId}/cancel`);
+});
 
 function closeSettings() {
   overlay.hidden = true;

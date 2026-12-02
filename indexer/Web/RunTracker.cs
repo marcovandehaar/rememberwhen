@@ -166,6 +166,7 @@ public static class RunKinds
 {
     public const string Index = "index";
     public const string Deploy = "deploy";
+    public const string StripImages = "strip-images";
 }
 
 public sealed class RunLogWriter(RunState run) : TextWriter

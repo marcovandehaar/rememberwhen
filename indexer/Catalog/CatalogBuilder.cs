@@ -238,6 +238,11 @@ public static class CatalogBuilder
                         var rotated = kind == MediaKind.Photo && curation.Rotations.TryGetValue(file.FullPath, out var degrees)
                             ? DerivativeGenerator.RotatePhoto(storyPath, degrees)
                             : ((int Width, int Height)?)null;
+                        // Every item's strip image (#82), from what was just published.
+                        var stripPath = Path.Combine(mediaDir, StripImages.FileName(id));
+                        var stripIsNew = !File.Exists(stripPath);
+                        var strip = StripImages.TryGenerate(kind, storyPath, stripPath, ffmpegPath, log) ? stripPath : null;
+
                         string? thumb = null, photo = null;
                         var thumbIsNew = false;
                         var photoIsNew = false;
@@ -254,7 +259,7 @@ public static class CatalogBuilder
                             DerivativeGenerator.GenerateCoverPhoto(coverSource, photoPath);
                             photo = photoPath;
                         }
-                        return (published, thumb, thumbIsNew, photo, photoIsNew, rotated);
+                        return (published, thumb, thumbIsNew, photo, photoIsNew, rotated, strip, stripIsNew);
                     }, file.RelativePath, delay, log, cancellationToken, out var result))
                 {
                     skipped.Add(file.RelativePath);
@@ -265,6 +270,7 @@ public static class CatalogBuilder
 
                 var (mediaRef, shotDuration, isNew) = result.published;
                 if (isNew) newlyWrittenFiles.Add(Path.Combine(outputFolder, mediaRef));
+                if (result.strip is not null && result.stripIsNew) newlyWrittenFiles.Add(result.strip);
                 onProgress?.Invoke(++stepsDone, totalSteps);
 
                 if (result.thumb is not null)
@@ -283,6 +289,7 @@ public static class CatalogBuilder
                     CapturedAt = metadata.CapturedAt,
                     StoryRect = StoryRectFormula.Compute(result.rotated?.Width ?? metadata.Width, result.rotated?.Height ?? metadata.Height, i),
                     ShotDuration = shotDuration,
+                    StripImage = result.strip is null ? null : $"media/{memoryId}/{StripImages.FileName(id)}",
                 });
                 itemSources[id] = file.FullPath;
                 // A Chapter has a location as soon as any of its Media Items

@@ -210,6 +210,7 @@ public static class CatalogStore
             CapturedAt = item.CapturedAt,
             StoryRect = storyRect,
             ShotDuration = item.ShotDuration,
+            StripImage = item.StripImage,
         };
         var updatedChapter = new RwChapter
         {
@@ -228,6 +229,41 @@ public static class CatalogStore
             Chapters = [.. memory.Chapters.Select(c => c.Id == chapter.Id ? updatedChapter : c)],
         };
         return Replace(catalog, updatedMemory);
+    }
+
+    // Points items at strip images already written next to their media (#82):
+    // the backfill and a rotation. An item that has since gained one of its
+    // own (a reindex or rotation that ran meanwhile) keeps it; ids no longer
+    // in the Memory are ignored.
+    public static RwCatalog SetStripImages(RwCatalog catalog, string memoryId, IReadOnlyDictionary<string, string> stripImageByItemId, bool overwrite = false)
+    {
+        var memory = catalog.Memories.FirstOrDefault(m => m.Id == memoryId);
+        if (memory is null) return catalog;
+
+        RwMediaItem WithStrip(RwMediaItem item) =>
+            stripImageByItemId.TryGetValue(item.Id, out var strip) && (overwrite || item.StripImage is null)
+                ? new RwMediaItem
+                {
+                    Id = item.Id,
+                    MediaRef = item.MediaRef,
+                    Type = item.Type,
+                    CapturedAt = item.CapturedAt,
+                    StoryRect = item.StoryRect,
+                    ShotDuration = item.ShotDuration,
+                    StripImage = strip,
+                }
+                : item;
+
+        return Replace(catalog, new RwMemory
+        {
+            Id = memory.Id,
+            Name = memory.Name,
+            Destination = memory.Destination,
+            Date = memory.Date,
+            CoverImage = memory.CoverImage,
+            CoverPhoto = memory.CoverPhoto,
+            Chapters = [.. memory.Chapters.Select(c => new RwChapter { Id = c.Id, Location = c.Location, MediaItems = [.. c.MediaItems.Select(WithStrip)] })],
+        });
     }
 
     // A Memory's derivatives live in their own folder, media/<memoryId>/ (#79).
@@ -280,7 +316,9 @@ public static class CatalogStore
 
         var keep = memory.Chapters
             .SelectMany(c => c.MediaItems)
-            .Select(i => Path.GetFileName(i.MediaRef))
+            .SelectMany(i => new[] { i.MediaRef, i.StripImage })
+            .OfType<string>()
+            .Select(Path.GetFileName)
             .Append(Path.GetFileName(memory.CoverImage))
             .Concat(memory.CoverPhoto is null ? [] : [Path.GetFileName(memory.CoverPhoto)])
             .ToHashSet();

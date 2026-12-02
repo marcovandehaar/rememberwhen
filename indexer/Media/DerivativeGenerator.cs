@@ -11,6 +11,10 @@ public static class DerivativeGenerator
     public const int StoryWidth = 2160;
     public const int PinThumbnailWidth = 192; // 96 CSS px * DPR 2
     public const int CoverPhotoShortSide = 800; // a square polaroid crop, sharp on a Retina iPad
+    // The Story's film strip (#82): its centre frame is ~90 CSS px (#81), so
+    // 240 device px is sharp at DPR 2 with room to spare. Also the Story's
+    // stand-in while a shot's full image loads, where its softness is fine.
+    public const int StripShortSide = 240;
     public const int Quality = 82;
 
     private static readonly string[] AlreadyJpeg = [".jpg", ".jpeg"];
@@ -37,12 +41,20 @@ public static class DerivativeGenerator
     // The timeline's polaroid cover (#74): the short side is CoverPhotoShortSide,
     // so a square crop of it stays sharp whichever way the photo is held. Never upscaled.
     public static void GenerateCoverPhoto(string sourcePath, string outputPath) =>
-        EncodeResizedJpeg(sourcePath, frame =>
-        {
-            var shortSide = Math.Min(frame.PixelWidth, frame.PixelHeight);
-            var scale = Math.Min(1.0, (double)CoverPhotoShortSide / shortSide);
-            return (int)Math.Round(frame.PixelWidth * scale);
-        }, outputPath);
+        EncodeResizedJpeg(sourcePath, frame => WidthForShortSide(frame, CoverPhotoShortSide), outputPath);
+
+    // One per Media Item, uncropped — the strip crops it square itself
+    // (object-fit), and the Story's stand-in needs the full frame. Generated
+    // from the item's story derivative, so an operator rotation carries over.
+    public static void GenerateStripImage(string sourcePath, string outputPath) =>
+        EncodeResizedJpeg(sourcePath, frame => WidthForShortSide(frame, StripShortSide), outputPath);
+
+    private static int WidthForShortSide(BitmapSource frame, int shortSideTarget)
+    {
+        var shortSide = Math.Min(frame.PixelWidth, frame.PixelHeight);
+        var scale = Math.Min(1.0, (double)shortSideTarget / shortSide);
+        return (int)Math.Round(frame.PixelWidth * scale);
+    }
 
     // Rotates a derivative in place — never the original source file, same
     // rule as everywhere else here. Returns the rotated pixel size, since

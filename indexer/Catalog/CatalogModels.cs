@@ -46,6 +46,12 @@ public sealed class RwMediaItem
     public DateTimeOffset? CapturedAt { get; init; }
     public required StoryRect StoryRect { get; init; }
     public required double ShotDuration { get; init; }
+
+    // The small still the Story's film strip shows, and its stand-in while the
+    // full image loads (#82). Null when there is none: a video indexed
+    // without ffmpeg, or a Memory published before strip images existed
+    // (the Indexer's backfill fills those in).
+    public string? StripImage { get; init; }
 }
 
 public enum MediaKind

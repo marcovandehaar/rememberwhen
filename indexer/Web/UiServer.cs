@@ -309,8 +309,11 @@ public static class UiServer
                     // apart without reading each file back.
                     MediaVersion.Touch(newMemory.CoverImage);
                     if (newMemory.CoverPhoto is not null) MediaVersion.Touch(newMemory.CoverPhoto);
-                    foreach (var mediaRef in newMemory.Chapters.SelectMany(c => c.MediaItems).Select(i => i.MediaRef))
-                        MediaVersion.Touch(mediaRef);
+                    foreach (var item in newMemory.Chapters.SelectMany(c => c.MediaItems))
+                    {
+                        MediaVersion.Touch(item.MediaRef);
+                        if (item.StripImage is not null) MediaVersion.Touch(item.StripImage);
+                    }
                 }
 
                 var freshConfig = IndexerConfig.Load(configPath);
@@ -595,6 +598,14 @@ public static class UiServer
                 var itemIndex = chapter.MediaItems.FindIndex(i => i.Id == item.Id);
                 var storyRect = StoryRectFormula.Compute(width, height, itemIndex);
                 var updated = CatalogStore.SetStoryRect(catalog, memory.Id, item.Id, storyRect);
+
+                // The strip image (#82) is made from the story derivative too,
+                // so it turns with it, and an item that had none gets one now.
+                var stripRef = $"media/{memory.Id}/{StripImages.FileName(item.Id)}";
+                var stripMade = StripImages.TryGenerate(item.Type, Path.Combine(outputFolder, item.MediaRef), Path.Combine(outputFolder, stripRef), ffmpegPath: null, TextWriter.Null);
+                if (stripMade)
+                    updated = CatalogStore.SetStripImages(updated, memory.Id, new Dictionary<string, string> { [item.Id] = stripRef }, overwrite: true);
+
                 CatalogStore.Save(updated, catalogPath);
                 ItemEdits.TryRecord(ResolveRelativeToConfig(configPath, config.CurationFolder), memory.Id, item.Id, (curation, source) => curation.Rotate(source));
 
@@ -602,6 +613,11 @@ public static class UiServer
                 var pending = PendingPublish.AddFile(PendingPublish.Load(pendingPublishPath), item.MediaRef);
                 pending = PendingPublish.AddFile(pending, "catalog.json");
                 MediaVersion.Touch(item.MediaRef);
+                if (stripMade)
+                {
+                    pending = PendingPublish.AddFile(pending, stripRef);
+                    MediaVersion.Touch(stripRef);
+                }
 
                 // The pin thumbnail is its own separate derivative (a
                 // different crop/size), generated from the story derivative —
@@ -629,6 +645,94 @@ public static class UiServer
 
                 return Results.Json(BuildMemoryViews(configPath), JsonOptions.Default);
             }
+        });
+
+        // Strip images (#82) for Memories published before they existed: how
+        // many items still lack one, and a Run that makes them all from the
+        // already-published media in the output folder. No Source Folder is
+        // read and no Curation is touched; publishing afterwards is the usual
+        // Publiceren.
+        app.MapGet("/api/strip-images", () =>
+        {
+            var config = IndexerConfig.Load(configPath);
+            var catalogPath = Path.Combine(ResolveRelativeToConfig(configPath, config.OutputFolder), "catalog.json");
+            var missing = CatalogStore.Load(catalogPath).Memories
+                .SelectMany(m => m.Chapters).SelectMany(c => c.MediaItems)
+                .Count(i => i.StripImage is null);
+            return Results.Json(new StripImagesView(missing, runs.Running(RunKinds.StripImages)?.Id), JsonOptions.Default);
+        });
+
+        app.MapPost("/api/strip-images/backfill", () =>
+        {
+            if (runs.Running(RunKinds.StripImages) is { } inFlight)
+                return Results.Json(new { runId = inFlight.Id }, JsonOptions.Default);
+
+            var config = IndexerConfig.Load(configPath);
+            var outputFolder = ResolveRelativeToConfig(configPath, config.OutputFolder);
+            var catalogPath = Path.Combine(outputFolder, "catalog.json");
+            var ffmpegPath = string.IsNullOrWhiteSpace(config.FfmpegPath) ? null : config.FfmpegPath;
+
+            var run = runs.Start(state =>
+            {
+                var log = new RunLogWriter(state);
+                var todo = CatalogStore.Load(catalogPath).Memories
+                    .SelectMany(m => m.Chapters.SelectMany(c => c.MediaItems).Where(i => i.StripImage is null).Select(i => (MemoryId: m.Id, Item: i)))
+                    .ToList();
+                state.AppendLog($"{todo.Count} Media Item(s) zonder strip-afbeelding.");
+                if (ffmpegPath is null && todo.Any(t => t.Item.Type == MediaKind.Video))
+                    state.AppendLog("Geen ffmpegPath ingesteld: video's krijgen geen strip-afbeelding (de film strip toont een donker vlak).");
+
+                var made = new Dictionary<string, Dictionary<string, string>>();
+                var done = 0;
+                state.SetProgress(0, todo.Count);
+                try
+                {
+                    foreach (var (memoryId, item) in todo)
+                    {
+                        state.CancellationToken.ThrowIfCancellationRequested();
+                        var stripRef = $"media/{memoryId}/{StripImages.FileName(item.Id)}";
+                        var canMake = item.Type == MediaKind.Photo || ffmpegPath is not null;
+                        if (canMake && StripImages.TryGenerate(item.Type, Path.Combine(outputFolder, item.MediaRef), Path.Combine(outputFolder, stripRef), ffmpegPath, log))
+                        {
+                            if (!made.TryGetValue(memoryId, out var forMemory)) made[memoryId] = forMemory = [];
+                            forMemory[item.Id] = stripRef;
+                        }
+                        state.SetProgress(++done, todo.Count);
+                    }
+                }
+                finally
+                {
+                    // Also when cancelled: what was made is kept, and the next
+                    // run carries on with only what is still missing.
+                    ApplyStripImages(made);
+                }
+
+                state.AppendLog($"{made.Values.Sum(m => m.Count)} strip-afbeelding(en) gemaakt. Publiceer om ze live te zetten.");
+                state.MarkSucceeded(catalogPath);
+            }, RunKinds.StripImages);
+
+            void ApplyStripImages(Dictionary<string, Dictionary<string, string>> made)
+            {
+                if (made.Count == 0) return;
+                lock (CatalogStore.Gate) // #44
+                {
+                    var catalog = CatalogStore.Load(catalogPath);
+                    foreach (var (memoryId, strips) in made)
+                        catalog = CatalogStore.SetStripImages(catalog, memoryId, strips);
+                    CatalogStore.Save(catalog, catalogPath);
+
+                    var pendingPublishPath = PendingPublishPath(configPath);
+                    var pending = PendingPublish.AddFile(PendingPublish.Load(pendingPublishPath), "catalog.json");
+                    foreach (var stripRef in made.Values.SelectMany(m => m.Values))
+                    {
+                        pending = PendingPublish.AddFile(pending, stripRef);
+                        MediaVersion.Touch(stripRef);
+                    }
+                    PendingPublish.Save(pendingPublishPath, pending);
+                }
+            }
+
+            return Results.Json(new { runId = run.Id }, JsonOptions.Default);
         });
 
         // A mistyped Memory name (the year, say) is fixed in place: a full
@@ -1146,6 +1250,8 @@ public sealed record TestConnectionResult(string Message);
 public sealed record GazetteerView(IReadOnlyDictionary<string, Coordinate> Entries);
 
 public sealed record PendingPublishView(bool HasPending);
+
+public sealed record StripImagesView(int Missing, string? RunId);
 
 public sealed record RunSummary(
     string Id, string Kind, string? MemoryId, RunStatus Status, DateTimeOffset StartedAt, string? Error,

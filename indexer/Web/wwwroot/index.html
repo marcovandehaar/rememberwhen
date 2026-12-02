@@ -122,6 +122,19 @@
       </section>
 
       <section class="sheet-section">
+        <h3>Film strip</h3>
+        <p class="hint">Elke Media Item krijgt bij het indexeren een kleine strip-afbeelding voor de film strip in de Story. Memories die eerder zijn gepubliceerd kunnen ze hier krijgen, gemaakt uit de al gepubliceerde bestanden — zonder opnieuw te indexeren. Daarna Publiceren.</p>
+        <div class="row">
+          <span id="strip-images-missing" class="hint"></span>
+          <button type="button" class="button small" id="backfill-strip-images-button" hidden>Strip-afbeeldingen aanvullen</button>
+          <button type="button" class="button ghost small" id="cancel-strip-images-button" hidden>Stoppen</button>
+        </div>
+        <progress id="strip-images-progress" hidden></progress>
+        <div class="log-box" id="strip-images-log" hidden></div>
+        <p id="strip-images-error" class="error" hidden></p>
+      </section>
+
+      <section class="sheet-section">
         <h3>Gazetteer</h3>
         <p class="hint">Destination-naam → coördinaat. De coördinaat van een Destination volgt altijd uit de naam.</p>
         <div class="row">
