@@ -106,7 +106,7 @@ export function FilmStrip({
           transition: `opacity ${t.openMs * 0.6}ms ease-out, transform ${t.openMs}ms cubic-bezier(.22,1,.36,1)`,
           // Opening: out of the way at once. Closing: back only as the frames
           // finish folding into it, not on top of the centre frame mid-fold.
-          transitionDelay: open ? '0ms' : `${t.openMs * 0.8}ms`,
+          transitionDelay: open ? '0ms' : `${t.closeMs * 0.6}ms`,
         }}
       >
         <StripIcon />
@@ -307,7 +307,7 @@ function OpenStrip({
   const panel: Variants = {
     closed: { opacity: 0, y: 28 },
     open: { opacity: 1, y: 0, transition: { duration: t.openMs / 1000, ease: EASE_OUT } },
-    exit: { opacity: 0, y: 28, transition: { duration: t.openMs / 1000, ease: 'easeIn', delay: (maxRank * t.stagger) / 1000 / 2 } },
+    exit: { opacity: 0, y: 20, transition: { duration: t.closeMs / 1000, ease: 'easeIn', delay: (maxRank * t.closeStagger) / 1000 / 2 } },
   }
 
   return (
@@ -404,7 +404,7 @@ function Frame({
       x: -tx.get(),
       scale: 0.5,
       opacity: 0,
-      transition: { duration: (t.openMs / 1000) * 0.8, ease: 'easeIn', delay: ((maxRank - rank) * t.stagger) / 1000 / 2 },
+      transition: { duration: t.closeMs / 1000, ease: 'easeIn', delay: ((maxRank - rank) * t.closeStagger) / 1000 },
     }),
   }
 

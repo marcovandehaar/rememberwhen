@@ -19,6 +19,8 @@ export type Tuning = {
   tapGlideMs: number // tap a side frame -> glide to it
   openMs: number // panel rise
   stagger: number // ms per frame rank, from the centre outward
+  closeMs: number // fold back in: frames and panel together
+  closeStagger: number // ms per frame rank, outermost first
   dismissPx: number // swipe-down distance that closes
   storyBlur: number // px blur on the Story's strip-image stand-in
 }
@@ -38,6 +40,8 @@ export const DEFAULTS: Tuning = {
   tapGlideMs: 260,
   openMs: 200,
   stagger: 18,
+  closeMs: 130,
+  closeStagger: 5,
   dismissPx: 40,
   storyBlur: 0,
 }
@@ -93,6 +97,8 @@ const RANGES: Record<keyof Tuning, [number, number, number]> = {
   tapGlideMs: [100, 800, 10],
   openMs: [80, 600, 10],
   stagger: [0, 60, 1],
+  closeMs: [60, 400, 10],
+  closeStagger: [0, 30, 1],
   dismissPx: [10, 120, 2],
   storyBlur: [0, 30, 1],
 }
