@@ -6,7 +6,7 @@ import type { Beat } from './beats'
 const rect = { x: 0, y: 0, width: 0.9, height: 0.9 }
 
 function beat(i: number, shotDuration = 4): Beat {
-  return { i, chapterStart: null, item: { id: `${i}`, mediaRef: `${i}.jpg`, type: 'photo', capturedAt: null, storyRect: rect, shotDuration } }
+  return { i, chapterStart: null, item: { id: `${i}`, mediaRef: `${i}.jpg`, type: 'photo', capturedAt: null, storyRect: rect, shotDuration, stripImage: null } }
 }
 
 test('#40: the last beat is active — and so tappable — at the maximum reachable scroll progress', () => {

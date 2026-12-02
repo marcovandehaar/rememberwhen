@@ -41,8 +41,8 @@ function devCatalogFixture(): Plugin {
             id: `${id}-c1`,
             location: destination ? { lat: 43.77 + i, lon: 11.25 + i } : null,
             mediaItems: [
-              { id: `${id}-i1`, mediaRef: placeholderImage(color), type: 'photo', capturedAt: `${date}T10:00:00Z`, storyRect: { x: 0, y: 0, width: 1, height: 1 }, shotDuration: 4 },
-              { id: `${id}-i2`, mediaRef: placeholderImage('#6b4f3a'), type: 'photo', capturedAt: `${date}T11:00:00Z`, storyRect: { x: 0, y: 0, width: 1, height: 1 }, shotDuration: 4 },
+              { id: `${id}-i1`, mediaRef: placeholderImage(color), type: 'photo', capturedAt: `${date}T10:00:00Z`, storyRect: { x: 0, y: 0, width: 1, height: 1 }, shotDuration: 4, stripImage: placeholderImage(color) },
+              { id: `${id}-i2`, mediaRef: placeholderImage('#6b4f3a'), type: 'photo', capturedAt: `${date}T11:00:00Z`, storyRect: { x: 0, y: 0, width: 1, height: 1 }, shotDuration: 4, stripImage: placeholderImage('#6b4f3a') },
             ],
           },
         ],

@@ -5,7 +5,7 @@ import type { Memory } from '../catalog/types'
 const rect = { x: 0, y: 0, width: 0.9, height: 0.9 }
 
 function item(id: string, capturedAt: string | null) {
-  return { id, mediaRef: `${id}.jpg`, type: 'photo' as const, capturedAt, storyRect: rect, shotDuration: 4 }
+  return { id, mediaRef: `${id}.jpg`, type: 'photo' as const, capturedAt, storyRect: rect, shotDuration: 4, stripImage: null }
 }
 
 const memory: Memory = {

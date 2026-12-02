@@ -22,7 +22,7 @@ function memory({ destinationName, destinationCoordinate, ...overrides }: Memory
 }
 
 function itemAt(capturedAt: string | null) {
-  return { id: 'x', mediaRef: 'x.jpg', type: 'photo' as const, capturedAt, storyRect: { x: 0, y: 0, width: 1, height: 1 }, shotDuration: 4 }
+  return { id: 'x', mediaRef: 'x.jpg', type: 'photo' as const, capturedAt, storyRect: { x: 0, y: 0, width: 1, height: 1 }, shotDuration: 4, stripImage: null }
 }
 
 test('two Memories with different Destinations produce two separate pins', () => {

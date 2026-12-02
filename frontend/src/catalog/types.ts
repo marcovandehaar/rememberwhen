@@ -22,6 +22,8 @@ export type MediaItem = {
   capturedAt: string | null
   storyRect: StoryRect
   shotDuration: number
+  /** The film strip's small still, and the Story's stand-in while the full image loads (#82). Null: none yet. */
+  stripImage: string | null
 }
 
 export type Chapter = {
