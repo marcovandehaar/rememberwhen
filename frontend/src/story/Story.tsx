@@ -3,9 +3,10 @@ import { motion, type Variants } from 'framer-motion'
 import type { Memory } from '../catalog/types'
 import { beats, type Beat } from './beats'
 import { kenBurnsTransform, opacityAt } from './kenBurns'
-import { buildPlan, chapterTicks } from './plan'
+import { buildPlan } from './plan'
 import { HAS_SCROLL_TIMELINE } from './platform'
-import { ScrubBar } from './ScrubBar'
+import { FilmStrip } from './FilmStrip'
+import { TuningPanel, useTuning } from './filmstripTuning'
 import { scrollProgress } from './scrollProgress'
 import { useContainerAspect } from './useContainerAspect'
 import { useScrollWindow } from './useScrollWindow'
@@ -45,22 +46,11 @@ export function Story({
 
   const { totalUnits, entries: plan } = useMemo(() => buildPlan(list), [list])
   const { index, isMounted } = useScrollWindow(plan)
-  const ticks = useMemo(() => chapterTicks(plan), [plan])
+  const tuning = useTuning()
 
-  // #50: a drag on ScrubBar scrolls the page itself (setScrollProgress),
-  // which must not count as the "real" scroll gesture that closes it —
-  // only a scroll that happens while this is false does.
-  const isDraggingScrubberRef = useRef(false)
+  // #81: the film strip stays open while the Story scrolls (it follows);
+  // only a tap on the photo, a swipe down on the strip, or its button close it.
   const [scrubberOpen, setScrubberOpen] = useState(false)
-
-  useEffect(() => {
-    if (!scrubberOpen) return
-    const onScroll = () => {
-      if (!isDraggingScrubberRef.current) setScrubberOpen(false)
-    }
-    window.addEventListener('scroll', onScroll, { passive: true })
-    return () => window.removeEventListener('scroll', onScroll)
-  }, [scrubberOpen])
 
   const sizeFor = (id: string) => sizes.get(id) ?? FALLBACK_SIZE
   const markLoaded = (id: string) => setLoadedIds((prev) => (prev.has(id) ? prev : new Set(prev).add(id)))
@@ -73,6 +63,13 @@ export function Story({
       return next
     })
     markLoaded(id)
+  }
+
+  // #81: the strip image has the same aspect as the full one, so it can seed
+  // kenBurns' crop maths before the full image arrives — no jump when it does.
+  const onStandInLoad = (id: string, e: React.SyntheticEvent<HTMLImageElement>) => {
+    const img = e.currentTarget
+    setSizes((prev) => (prev.has(id) ? prev : new Map(prev).set(id, { width: img.naturalWidth, height: img.naturalHeight })))
   }
 
   // --- path 1: the platform does it -------------------------------------
@@ -211,6 +208,24 @@ export function Story({
                 pointerEvents: b.i === index ? 'auto' : 'none',
               }}
             >
+              {/* #81: the strip image, stretched, stands in until the full image or video is in. */}
+              {b.item.stripImage && !loadedIds.has(b.item.id) && (
+                <img
+                  src={b.item.stripImage}
+                  alt=""
+                  onLoad={(e) => onStandInLoad(b.item.id, e)}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    display: 'block',
+                    filter: tuning.storyBlur ? `blur(${tuning.storyBlur}px)` : undefined,
+                  }}
+                />
+              )}
+
               {b.item.type === 'video' ? (
                 <video
                   ref={(el) => {
@@ -223,21 +238,21 @@ export function Story({
                   loop
                   preload="metadata"
                   onLoadedData={() => markLoaded(b.item.id)}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  style={{ ...MEDIA_STYLE, opacity: loadedIds.has(b.item.id) ? 1 : 0 }}
                 />
               ) : (
                 <img
                   src={b.item.mediaRef}
                   alt=""
                   onLoad={(e) => onImageLoad(b.item.id, e)}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                  style={{ ...MEDIA_STYLE, opacity: loadedIds.has(b.item.id) ? 1 : 0 }}
                 />
               )}
 
               {/* #50: covers a not-yet-loaded target while fast-scroll-dragging
                   past it — without this, jumping straight to an unmounted
                   item flashes blank until the request completes. */}
-              {!loadedIds.has(b.item.id) && (
+              {!b.item.stripImage && !loadedIds.has(b.item.id) && (
                 <motion.div
                   aria-hidden
                   style={{ position: 'absolute', inset: 0, background: '#0a0d14' }}
@@ -252,16 +267,20 @@ export function Story({
         })}
       </div>
 
-      <ScrubBar
-        open={scrubberOpen}
-        onOpenChange={setScrubberOpen}
-        chapterTicks={ticks}
-        onDraggingChange={(dragging) => {
-          isDraggingScrubberRef.current = dragging
-        }}
-      />
+      <FilmStrip open={scrubberOpen} onOpenChange={setScrubberOpen} plan={plan} />
+      <TuningPanel />
     </>
   )
+}
+
+// The full image sits over its stand-in, invisible until it has loaded, then fades in.
+const MEDIA_STYLE: React.CSSProperties = {
+  position: 'relative',
+  width: '100%',
+  height: '100%',
+  objectFit: 'cover',
+  display: 'block',
+  transition: 'opacity 200ms ease-out',
 }
 
 function PolaroidIcon({ size = 15 }: { size?: number }) {
